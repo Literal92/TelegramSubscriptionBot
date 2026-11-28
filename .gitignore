@@ -1,0 +1,30 @@
+## .NET
+bin/
+obj/
+out/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+*.DotSettings.user
+
+## Secrets / local env
+.env
+*.pfx
+appsettings.*.local.json
+
+## Test / coverage
+TestResults/
+coverage/
+*.coverage
+*.coveragexml
+
+## OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+
+## Logs
+*.log
+logs/

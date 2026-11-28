@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TelegramSubscriptionBot.Application/TelegramSubscriptionBot.Application.csproj" />
+    <Project Path="src/TelegramSubscriptionBot.Domain/TelegramSubscriptionBot.Domain.csproj" />
+    <Project Path="src/TelegramSubscriptionBot.Infrastructure/TelegramSubscriptionBot.Infrastructure.csproj" />
+    <Project Path="src/TelegramSubscriptionBot.Worker/TelegramSubscriptionBot.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TelegramSubscriptionBot.IntegrationTests/TelegramSubscriptionBot.IntegrationTests.csproj" />
+    <Project Path="tests/TelegramSubscriptionBot.UnitTests/TelegramSubscriptionBot.UnitTests.csproj" />
+  </Folder>
+</Solution>
