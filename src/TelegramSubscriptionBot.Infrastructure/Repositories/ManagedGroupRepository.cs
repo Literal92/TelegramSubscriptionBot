@@ -12,7 +12,9 @@ public sealed class ManagedGroupRepository : IManagedGroupRepository
     public ManagedGroupRepository(AppDbContext db) => _db = db;
 
     public Task<ManagedGroup?> GetActiveAsync(CancellationToken cancellationToken = default) =>
-        _db.ManagedGroups.FirstOrDefaultAsync(g => g.IsActive, cancellationToken);
+        _db.ManagedGroups
+            .OrderByDescending(g => g.CreatedAt)
+            .FirstOrDefaultAsync(g => g.IsActive, cancellationToken);
 
     public Task<ManagedGroup?> GetByTelegramChatIdAsync(long chatId, CancellationToken cancellationToken = default) =>
         _db.ManagedGroups.FirstOrDefaultAsync(g => g.TelegramChatId == chatId, cancellationToken);

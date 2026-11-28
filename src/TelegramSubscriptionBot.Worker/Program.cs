@@ -90,12 +90,37 @@ using (var scope = host.Services.CreateScope())
     {
         var groups = scope.ServiceProvider.GetRequiredService<TelegramSubscriptionBot.Application.Interfaces.IManagedGroupRepository>();
         var uow = scope.ServiceProvider.GetRequiredService<TelegramSubscriptionBot.Application.Interfaces.IUnitOfWork>();
-        var existing = await groups.GetActiveAsync();
-        if (existing is null || existing.TelegramChatId != configuredGroupId)
+        var configured = await groups.GetByTelegramChatIdAsync(configuredGroupId);
+        var active = await groups.GetActiveAsync();
+        var now = DateTimeOffset.UtcNow;
+
+        if (configured is not null)
         {
-            await groups.SetGroupAsync(configuredGroupId, $"Group {configuredGroupId}", DateTimeOffset.UtcNow);
+            // Group already exists — only ensure it is active. Never insert a duplicate.
+            if (active is null || active.Id != configured.Id)
+            {
+                await groups.SetGroupAsync(configuredGroupId, configured.Title, now);
+                await uow.SaveChangesAsync();
+                logger.LogInformation(
+                    "Activated existing managed group from TELEGRAM_GROUP_ID={GroupId}",
+                    configuredGroupId);
+            }
+        }
+        else if (active is null)
+        {
+            // Empty DB / no active group — first-time seed only.
+            await groups.SetGroupAsync(configuredGroupId, $"Group {configuredGroupId}", now);
             await uow.SaveChangesAsync();
             logger.LogInformation("Seeded managed group from TELEGRAM_GROUP_ID={GroupId}", configuredGroupId);
+        }
+        else
+        {
+            // Active group already set (e.g. via /setgroup) and differs from .env — leave it alone.
+            logger.LogWarning(
+                "TELEGRAM_GROUP_ID={ConfiguredId} is not in the database. Keeping active group {ActiveId} ('{Title}'). Use /setgroup to switch.",
+                configuredGroupId,
+                active.TelegramChatId,
+                active.Title);
         }
     }
 }
