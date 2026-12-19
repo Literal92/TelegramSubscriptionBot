@@ -38,6 +38,61 @@ namespace TelegramSubscriptionBot.Infrastructure.Persistence.Migrations
                     b.ToTable("bot_state", (string)null);
                 });
 
+            modelBuilder.Entity("TelegramSubscriptionBot.Domain.Entities.GroupChatMember", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("FirstName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTimeOffset>("FirstSeenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsBot")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsPresent")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("LastName")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTimeOffset>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TelegramStatus")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<long>("TelegramUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Username")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GroupId", "IsPresent");
+
+                    b.HasIndex("GroupId", "TelegramUserId")
+                        .IsUnique();
+
+                    b.ToTable("group_chat_members", (string)null);
+                });
+
             modelBuilder.Entity("TelegramSubscriptionBot.Domain.Entities.GroupMembership", b =>
                 {
                     b.Property<Guid>("Id")
@@ -301,6 +356,17 @@ namespace TelegramSubscriptionBot.Infrastructure.Persistence.Migrations
                     b.HasIndex("Username");
 
                     b.ToTable("users", (string)null);
+                });
+
+            modelBuilder.Entity("TelegramSubscriptionBot.Domain.Entities.GroupChatMember", b =>
+                {
+                    b.HasOne("TelegramSubscriptionBot.Domain.Entities.ManagedGroup", "Group")
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Group");
                 });
 
             modelBuilder.Entity("TelegramSubscriptionBot.Domain.Entities.GroupMembership", b =>

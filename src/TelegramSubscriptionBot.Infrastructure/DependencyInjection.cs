@@ -32,6 +32,7 @@ public static class DependencyInjection
         services.AddScoped<INotificationLogRepository, NotificationLogRepository>();
         services.AddScoped<IProcessedUpdateRepository, ProcessedUpdateRepository>();
         services.AddScoped<IBotStateRepository, BotStateRepository>();
+        services.AddScoped<IGroupChatMemberRepository, GroupChatMemberRepository>();
 
         if (useRealTelegram)
         {

@@ -88,6 +88,29 @@ public sealed class TelegramBotApi : ITelegramApi
         var me = await _retry.ExecuteAsync(ct => _client.GetMe(ct), cancellationToken);
         return new TelegramUserInfo(me.Id, me.Username, me.FirstName);
     }
+
+    public async Task<IReadOnlyList<TelegramChatMemberInfo>> GetChatAdministratorsAsync(
+        long chatId,
+        CancellationToken cancellationToken = default)
+    {
+        var admins = await _retry.ExecuteAsync(
+            ct => _client.GetChatAdministrators(chatId, cancellationToken: ct),
+            cancellationToken);
+
+        return admins.Select(MapChatMember).ToList();
+    }
+
+    private static TelegramChatMemberInfo MapChatMember(ChatMember member)
+    {
+        var user = member.User;
+        return new TelegramChatMemberInfo(
+            user.Id,
+            user.Username,
+            user.FirstName,
+            user.LastName,
+            member.Status.ToString().ToLowerInvariant(),
+            user.IsBot);
+    }
 }
 
 /// <summary>
@@ -125,4 +148,9 @@ public sealed class NullTelegramApi : ITelegramApi
 
     public Task<TelegramUserInfo?> GetMeAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<TelegramUserInfo?>(null);
+
+    public Task<IReadOnlyList<TelegramChatMemberInfo>> GetChatAdministratorsAsync(
+        long chatId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<TelegramChatMemberInfo>>(Array.Empty<TelegramChatMemberInfo>());
 }

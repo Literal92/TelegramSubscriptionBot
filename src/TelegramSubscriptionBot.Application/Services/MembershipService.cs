@@ -9,6 +9,7 @@ public interface IMembershipService
 {
     Task HandleJoinAsync(IncomingTelegramUser user, long chatId, DateTimeOffset joinedAt, long updateId, CancellationToken cancellationToken = default);
     Task HandleLeaveAsync(IncomingTelegramUser user, long chatId, DateTimeOffset leftAt, MembershipStatus leaveStatus, long updateId, CancellationToken cancellationToken = default);
+    Task<(bool Success, string Message)> TrackUserManuallyAsync(IncomingTelegramUser user, CancellationToken cancellationToken = default);
 }
 
 public sealed class MembershipService : IMembershipService
@@ -22,6 +23,7 @@ public sealed class MembershipService : IMembershipService
     private readonly CalendarMonthCalculator _calendar;
     private readonly IGroupTimezoneProvider _timezoneProvider;
     private readonly TimeProvider _timeProvider;
+    private readonly IAdminAuthorizationService _admins;
     private readonly ILogger<MembershipService> _logger;
 
     public MembershipService(
@@ -34,6 +36,7 @@ public sealed class MembershipService : IMembershipService
         CalendarMonthCalculator calendar,
         IGroupTimezoneProvider timezoneProvider,
         TimeProvider timeProvider,
+        IAdminAuthorizationService admins,
         ILogger<MembershipService> logger)
     {
         _users = users;
@@ -45,6 +48,7 @@ public sealed class MembershipService : IMembershipService
         _calendar = calendar;
         _timezoneProvider = timezoneProvider;
         _timeProvider = timeProvider;
+        _admins = admins;
         _logger = logger;
     }
 
@@ -69,6 +73,16 @@ public sealed class MembershipService : IMembershipService
             if (group is null || group.TelegramChatId != chatId)
             {
                 _logger.LogWarning("Join ignored for unmanaged chat {ChatId}", chatId);
+                await _unitOfWork.SaveChangesAsync(ct);
+                return;
+            }
+
+            // TELEGRAM_ADMIN_IDS are operators, not paying members — never create a subscription.
+            if (_admins.IsAdmin(userInfo.Id))
+            {
+                _logger.LogInformation(
+                    "Skipping subscription tracking for configured admin {TelegramUserId}",
+                    userInfo.Id);
                 await _unitOfWork.SaveChangesAsync(ct);
                 return;
             }
@@ -118,6 +132,78 @@ public sealed class MembershipService : IMembershipService
                 user.TelegramUserId,
                 expiration);
         }, cancellationToken);
+    }
+
+    public async Task<(bool Success, string Message)> TrackUserManuallyAsync(
+        IncomingTelegramUser userInfo,
+        CancellationToken cancellationToken = default)
+    {
+        string message = "Tracking failed.";
+        var success = false;
+
+        await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            var group = await _groups.GetActiveAsync(ct);
+            if (group is null)
+            {
+                message = "No managed group is configured. Use /setgroup first.";
+                return;
+            }
+
+            if (_admins.IsAdmin(userInfo.Id))
+            {
+                message =
+                    $"User {userInfo.Id} is in TELEGRAM_ADMIN_IDS and must not be subscription-tracked.";
+                return;
+            }
+
+            var user = await _users.UpsertAsync(userInfo, _timeProvider.GetUtcNow(), ct);
+            var existing = await _memberships.GetCurrentActiveAsync(user.Id, group.Id, ct);
+            if (existing is not null)
+            {
+                message = $"User {user.TelegramUserId} is already tracked with an active membership.";
+                success = true;
+                await _unitOfWork.SaveChangesAsync(ct);
+                return;
+            }
+
+            var now = _timeProvider.GetUtcNow();
+            var membership = new GroupMembership
+            {
+                Id = Guid.NewGuid(),
+                UserId = user.Id,
+                GroupId = group.Id,
+                JoinedAt = now,
+                Status = MembershipStatus.Active,
+                CreatedAt = now
+            };
+            await _memberships.CreateAsync(membership, ct);
+
+            var expiration = _calendar.AddCalendarMonths(now, 1, _timezoneProvider.GetTimeZone());
+            await _subscriptions.AddAsync(new Subscription
+            {
+                Id = Guid.NewGuid(),
+                UserId = user.Id,
+                GroupId = group.Id,
+                MembershipId = membership.Id,
+                StartDate = now,
+                ExpirationDate = expiration,
+                Status = SubscriptionStatus.Active,
+                CreatedAt = now,
+                UpdatedAt = now
+            }, ct);
+
+            await _unitOfWork.SaveChangesAsync(ct);
+            success = true;
+            message =
+                $"Tracked user {user.TelegramUserId} ({user.FirstName}). Subscription until {expiration:yyyy-MM-dd}.";
+            _logger.LogInformation(
+                "Manually tracked user {TelegramUserId}, expires {Expiration}",
+                user.TelegramUserId,
+                expiration);
+        }, cancellationToken);
+
+        return (success, message);
     }
 
     public async Task HandleLeaveAsync(

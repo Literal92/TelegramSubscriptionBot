@@ -70,3 +70,13 @@ public interface IBotStateRepository
     Task<long> GetOffsetAsync(CancellationToken cancellationToken = default);
     Task SetOffsetAsync(long offset, DateTimeOffset updatedAt, CancellationToken cancellationToken = default);
 }
+
+public interface IGroupChatMemberRepository
+{
+    Task UpsertAsync(GroupChatMember member, DateTimeOffset utcNow, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<GroupChatMember>> GetPresentAsync(Guid groupId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<GroupChatMember>> GetUntrackedPresentAsync(
+        Guid groupId,
+        CancellationToken cancellationToken = default);
+    Task<int> CountPresentAsync(Guid groupId, CancellationToken cancellationToken = default);
+}

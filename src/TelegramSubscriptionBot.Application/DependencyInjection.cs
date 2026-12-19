@@ -11,6 +11,7 @@ public static class DependencyInjection
         services.AddSingleton<IGroupTimezoneProvider, GroupTimezoneProvider>();
         services.AddSingleton<IAdminAuthorizationService, AdminAuthorizationService>();
         services.AddScoped<IMembershipService, MembershipService>();
+        services.AddScoped<IGroupRosterService, GroupRosterService>();
         services.AddScoped<IPaymentConfirmationService, PaymentConfirmationService>();
         services.AddScoped<ISubscriptionQueryService, SubscriptionQueryService>();
         services.AddScoped<ISubscriptionLifecycleService, SubscriptionLifecycleService>();

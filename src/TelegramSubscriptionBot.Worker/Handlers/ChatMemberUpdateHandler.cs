@@ -10,11 +10,16 @@ namespace TelegramSubscriptionBot.Worker.Handlers;
 public sealed class ChatMemberUpdateHandler
 {
     private readonly IMembershipService _memberships;
+    private readonly IGroupRosterService _roster;
     private readonly ILogger<ChatMemberUpdateHandler> _logger;
 
-    public ChatMemberUpdateHandler(IMembershipService memberships, ILogger<ChatMemberUpdateHandler> logger)
+    public ChatMemberUpdateHandler(
+        IMembershipService memberships,
+        IGroupRosterService roster,
+        ILogger<ChatMemberUpdateHandler> logger)
     {
         _memberships = memberships;
+        _roster = roster;
         _logger = logger;
     }
 
@@ -37,6 +42,23 @@ public sealed class ChatMemberUpdateHandler
             user.Username,
             user.FirstName,
             user.LastName);
+
+        var isPresent = newStatus is ChatMemberStatus.Member
+            or ChatMemberStatus.Administrator
+            or ChatMemberStatus.Creator;
+        if (newStatus == ChatMemberStatus.Restricted
+            && change.NewChatMember is ChatMemberRestricted restricted)
+        {
+            isPresent = restricted.IsMember;
+        }
+
+        await _roster.ObserveAsync(
+            chatId,
+            incoming,
+            newStatus.ToString().ToLowerInvariant(),
+            user.IsBot,
+            isPresent,
+            cancellationToken);
 
         var transition = Classify(oldStatus, newStatus, change.NewChatMember);
         switch (transition)
@@ -73,7 +95,7 @@ public sealed class ChatMemberUpdateHandler
 
             default:
                 _logger.LogDebug(
-                    "Ignoring chat_member transition {Old} -> {New} for {UserId}",
+                    "Ignoring subscription transition {Old} -> {New} for {UserId} (roster updated)",
                     oldStatus,
                     newStatus,
                     user.Id);

@@ -25,12 +25,15 @@ public sealed class HelpCommandHandler : ICommandHandler
               Admin commands:
               /start /help /setgroup
               /members /count /stats
+              /roster /untracked
               /expiring /expired
               /paid USER_ID
               /status USER_ID
               /history USER_ID
               /adddays USER_ID DAYS
               /ban USER_ID
+              /track USER_ID
+              /track USER_ID [FirstName]
 
               User commands:
               /start /status /help

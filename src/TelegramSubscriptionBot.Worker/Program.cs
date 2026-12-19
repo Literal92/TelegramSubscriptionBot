@@ -59,6 +59,9 @@ builder.Services.AddScoped<ICommandHandler, StatusCommandHandler>();
 builder.Services.AddScoped<ICommandHandler, HistoryCommandHandler>();
 builder.Services.AddScoped<ICommandHandler, AddDaysCommandHandler>();
 builder.Services.AddScoped<ICommandHandler, BanCommandHandler>();
+builder.Services.AddScoped<ICommandHandler, TrackCommandHandler>();
+builder.Services.AddScoped<ICommandHandler, RosterCommandHandler>();
+builder.Services.AddScoped<ICommandHandler, UntrackedCommandHandler>();
 
 builder.Services.AddHostedService<SubscriptionProcessorBackgroundService>();
 builder.Services.AddHostedService<TelegramUpdatePollingService>();
@@ -122,6 +125,16 @@ using (var scope = host.Services.CreateScope())
                 active.TelegramChatId,
                 active.Title);
         }
+    }
+
+    try
+    {
+        var roster = scope.ServiceProvider.GetRequiredService<TelegramSubscriptionBot.Application.Services.IGroupRosterService>();
+        await roster.SeedKnownMembersAsync();
+    }
+    catch (Exception ex)
+    {
+        logger.LogWarning(ex, "Roster seed failed; continuing startup.");
     }
 }
 
