@@ -39,6 +39,33 @@ public sealed class TelegramBotApi : ITelegramApi
     public Task SendMessageAsync(long chatId, string text, CancellationToken cancellationToken = default) =>
         _retry.ExecuteAsync(ct => _client.SendMessage(chatId, text, cancellationToken: ct), cancellationToken);
 
+    public Task SendMessageAsync(
+        long chatId,
+        string text,
+        TelegramUserMention mention,
+        CancellationToken cancellationToken = default) =>
+        _retry.ExecuteAsync(
+            ct => _client.SendMessage(
+                chatId,
+                text,
+                entities:
+                [
+                    new MessageEntity
+                    {
+                        Type = MessageEntityType.TextMention,
+                        Offset = mention.Offset,
+                        Length = mention.Length,
+                        User = new User
+                        {
+                            Id = mention.UserId,
+                            FirstName = mention.FirstName,
+                            IsBot = false
+                        }
+                    }
+                ],
+                cancellationToken: ct),
+            cancellationToken);
+
     public Task BanChatMemberAsync(long chatId, long userId, CancellationToken cancellationToken = default) =>
         _retry.ExecuteAsync(
             ct => _client.BanChatMember(chatId, userId, revokeMessages: false, cancellationToken: ct),
@@ -125,6 +152,19 @@ public sealed class NullTelegramApi : ITelegramApi
     public Task SendMessageAsync(long chatId, string text, CancellationToken cancellationToken = default)
     {
         _logger.LogDebug("NullTelegramApi: SendMessage skipped (chat {ChatId})", chatId);
+        return Task.CompletedTask;
+    }
+
+    public Task SendMessageAsync(
+        long chatId,
+        string text,
+        TelegramUserMention mention,
+        CancellationToken cancellationToken = default)
+    {
+        _logger.LogDebug(
+            "NullTelegramApi: SendMessage mention skipped (chat {ChatId}, user {UserId})",
+            chatId,
+            mention.UserId);
         return Task.CompletedTask;
     }
 

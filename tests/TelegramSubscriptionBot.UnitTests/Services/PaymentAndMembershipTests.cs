@@ -20,6 +20,12 @@ public class PaymentAndMembershipTests
             .ReturnsAsync(true);
         _telegram.Setup(t => t.SendMessageAsync(It.IsAny<long>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
+        _telegram.Setup(t => t.SendMessageAsync(
+                It.IsAny<long>(),
+                It.IsAny<string>(),
+                It.IsAny<TelegramUserMention>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
         _telegram.Setup(t => t.BanChatMemberAsync(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
     }
@@ -123,6 +129,45 @@ public class PaymentAndMembershipTests
             Times.Once);
         Assert.NotNull(db.Subscriptions.Single().ReminderSentAt);
         Assert.Equal(SubscriptionStatus.Expiring, db.Subscriptions.Single().Status);
+    }
+
+    [Fact]
+    public async Task Reminder_Without_Username_Mentions_User_By_Id()
+    {
+        await using var sp = TestHostFactory.Create(_time, _telegram);
+        var memberships = sp.GetRequiredService<IMembershipService>();
+        var groups = sp.GetRequiredService<IManagedGroupRepository>();
+        var uow = sp.GetRequiredService<IUnitOfWork>();
+
+        await groups.SetGroupAsync(-100, "Test", _time.GetUtcNow());
+        await uow.SaveChangesAsync();
+        await memberships.HandleJoinAsync(
+            new IncomingTelegramUser(88, null, "mhdi", null),
+            -100,
+            _time.GetUtcNow(),
+            updateId: 21);
+
+        var db = sp.GetRequiredService<AppDbContext>();
+        var sub = db.Subscriptions.Single();
+        _time.SetUtcNow(sub.ExpirationDate.AddDays(-3));
+        await db.SaveChangesAsync();
+
+        var lifecycle = sp.GetRequiredService<ISubscriptionLifecycleService>();
+        await lifecycle.ProcessRemindersAsync();
+
+        _telegram.Verify(
+            t => t.SendMessageAsync(
+                -100,
+                It.Is<string>(text => text.Contains("@mhdi", StringComparison.Ordinal)),
+                It.Is<TelegramUserMention>(m =>
+                    m.UserId == 88
+                    && m.FirstName == "mhdi"
+                    && m.Length == "@mhdi".Length),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+        _telegram.Verify(
+            t => t.SendMessageAsync(-100, It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Fact]

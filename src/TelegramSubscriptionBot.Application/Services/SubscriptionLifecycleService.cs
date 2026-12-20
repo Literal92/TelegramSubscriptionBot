@@ -104,16 +104,19 @@ public sealed class SubscriptionLifecycleService : ISubscriptionLifecycleService
             }
 
             var user = fresh.User;
-            var displayName = string.IsNullOrWhiteSpace(user.Username)
-                ? user.FirstName
-                : "@" + user.Username;
             var dateOnly = fresh.ExpirationDate.UtcDateTime.ToString("yyyy-MM-dd");
-            var text =
-                $"یادآوری: اشتراک {displayName} در تاریخ {dateOnly} به پایان می‌رسد. لطفاً تمدید کنید.";
+            var (text, mention) = ReminderMessageFormatter.Build(user, dateOnly);
 
             try
             {
-                await _telegram.SendMessageAsync(group.TelegramChatId, text, ct);
+                if (mention is null)
+                {
+                    await _telegram.SendMessageAsync(group.TelegramChatId, text, ct);
+                }
+                else
+                {
+                    await _telegram.SendMessageAsync(group.TelegramChatId, text, mention, ct);
+                }
 
                 var marked = await _subscriptions.TryMarkReminderSentAsync(
                     fresh.Id,

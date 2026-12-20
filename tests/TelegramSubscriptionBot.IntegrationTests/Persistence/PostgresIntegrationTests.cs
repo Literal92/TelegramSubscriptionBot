@@ -30,6 +30,7 @@ public class PostgresIntegrationTests : IAsyncLifetime
         _telegram.Setup(t => t.CanMessageUserAsync(It.IsAny<long>(), It.IsAny<CancellationToken>())).ReturnsAsync(false);
         _telegram.Setup(t => t.IsUserInChatAsync(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
         _telegram.Setup(t => t.SendMessageAsync(It.IsAny<long>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        _telegram.Setup(t => t.SendMessageAsync(It.IsAny<long>(), It.IsAny<string>(), It.IsAny<TelegramUserMention>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         _telegram.Setup(t => t.BanChatMemberAsync(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
 
         var services = new ServiceCollection();
