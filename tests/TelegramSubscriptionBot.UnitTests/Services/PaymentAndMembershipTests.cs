@@ -188,6 +188,39 @@ public class PaymentAndMembershipTests
         Assert.Equal(MembershipStatus.Kicked, db.GroupMemberships.Single().Status);
     }
 
+    [Theory]
+    [InlineData("administrator")]
+    [InlineData("creator")]
+    public async Task Expiration_Skips_Group_Administrators_Until_They_Lose_Admin_Rights(string status)
+    {
+        await using var sp = TestHostFactory.Create(_time, _telegram);
+        await SeedJoin(sp, 42, updateId: 15);
+
+        var db = sp.GetRequiredService<AppDbContext>();
+        var sub = db.Subscriptions.Single();
+        _time.SetUtcNow(sub.ExpirationDate.AddMinutes(1));
+
+        _telegram.Setup(t => t.GetChatAdministratorsAsync(-100, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { new TelegramChatMemberInfo(42, "user", "User", null, status, false) });
+
+        var lifecycle = sp.GetRequiredService<ISubscriptionLifecycleService>();
+        await lifecycle.ProcessExpirationsAsync();
+        await lifecycle.ProcessExpirationsAsync();
+
+        _telegram.Verify(t => t.BanChatMemberAsync(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.Equal(SubscriptionStatus.Active, db.Subscriptions.Single().Status);
+        Assert.Null(db.GroupMemberships.Single().LeftAt);
+        Assert.Empty(db.NotificationLogs);
+
+        _telegram.Setup(t => t.GetChatAdministratorsAsync(-100, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<TelegramChatMemberInfo>());
+
+        await lifecycle.ProcessExpirationsAsync();
+
+        _telegram.Verify(t => t.BanChatMemberAsync(-100, 42, It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal(SubscriptionStatus.Expired, db.Subscriptions.Single().Status);
+    }
+
     private static async Task SeedJoin(ServiceProvider sp, long telegramUserId, long updateId)
     {
         var memberships = sp.GetRequiredService<IMembershipService>();

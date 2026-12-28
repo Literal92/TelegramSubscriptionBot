@@ -166,12 +166,13 @@ public sealed class SubscriptionLifecycleService : ISubscriptionLifecycleService
     {
         var now = _timeProvider.GetUtcNow();
         var due = await _subscriptions.GetDueForExpirationAsync(now, cancellationToken);
+        var administratorsByChat = new Dictionary<long, HashSet<long>>();
 
         foreach (var subscription in due)
         {
             try
             {
-                await ProcessSingleExpirationAsync(subscription, now, cancellationToken);
+                await ProcessSingleExpirationAsync(subscription, now, administratorsByChat, cancellationToken);
             }
             catch (Exception ex)
             {
@@ -183,6 +184,7 @@ public sealed class SubscriptionLifecycleService : ISubscriptionLifecycleService
     private async Task ProcessSingleExpirationAsync(
         Subscription subscription,
         DateTimeOffset now,
+        Dictionary<long, HashSet<long>> administratorsByChat,
         CancellationToken cancellationToken)
     {
         await _unitOfWork.ExecuteInTransactionAsync(async ct =>
@@ -216,6 +218,26 @@ public sealed class SubscriptionLifecycleService : ISubscriptionLifecycleService
             var group = await _groups.GetActiveAsync(ct);
             if (group is null)
             {
+                return;
+            }
+
+            if (!administratorsByChat.TryGetValue(group.TelegramChatId, out var administrators))
+            {
+                var current = await _telegram.GetChatAdministratorsAsync(group.TelegramChatId, ct);
+                administrators = (current ?? Array.Empty<TelegramChatMemberInfo>())
+                    .Where(a => string.Equals(a.Status, "administrator", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(a.Status, "creator", StringComparison.OrdinalIgnoreCase))
+                    .Select(a => a.Id)
+                    .ToHashSet();
+                administratorsByChat[group.TelegramChatId] = administrators;
+            }
+
+            if (administrators.Contains(fresh.User.TelegramUserId))
+            {
+                // Keep the membership unchanged so expiration is rechecked if the user loses admin rights.
+                _logger.LogDebug(
+                    "Skipping automatic removal of group administrator {TelegramUserId}",
+                    fresh.User.TelegramUserId);
                 return;
             }
 
